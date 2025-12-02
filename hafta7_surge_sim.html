@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hasta Akışı ve Kaynak Optimizasyonu - Mini Simülasyon</title>
+<style>
+/* CSS stilleri mobil uyumluluk ve Apple/Safari font tercihi ile güncellendi */
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  margin: 0;
+  padding: 20px;
+  background: #f5f7fb;
+  color: #222;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+h1 { 
+    color: #174ea6; 
+    margin-bottom: 20px;
+    font-size: 1.8rem;
+    text-align: center;
+}
+h2 { 
+    color: #174ea6; 
+    font-size: 1.25rem;
+    border-bottom: 2px solid #e8f0fe;
+    padding-bottom: 5px;
+    margin-top: 0;
+}
+.card {
+  background: #fff;
+  border-radius: 10px;
+  padding: 16px 20px;
+  margin-bottom: 16px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  width: 100%;
+  max-width: 600px; /* Maksimum genişlik ile ortalama */
+}
+label { 
+    display: block; 
+    margin-top: 12px; 
+    font-weight: 500;
+    font-size: 0.95rem;
+}
+input[type="number"] {
+  padding: 8px 10px; 
+  border-radius: 8px; 
+  border: 1px solid #c8d1da; 
+  width: 100%;
+  box-sizing: border-box; /* Padding ve border genişliğe dahil */
+  margin-top: 6px;
+}
+button {
+  background: #174ea6; 
+  color: #fff; 
+  border: none; 
+  border-radius: 999px;
+  padding: 10px 24px; 
+  margin-top: 20px; 
+  cursor: pointer;
+  font-weight: 600;
+  transition: background 0.3s, transform 0.1s;
+  width: 100%;
+}
+button:hover { 
+    background: #0d3a80; 
+    transform: translateY(-1px);
+}
+button:active {
+    transform: translateY(1px);
+}
+.summary { 
+    display: flex; 
+    flex-wrap: wrap; 
+    gap: 10px; 
+    margin-top: 10px; 
+}
+.badge {
+    background: #e8f0fe; 
+    color: #174ea6;
+    border-radius: 999px; 
+    padding: 8px 16px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+table {
+  width: 100%; 
+  border-collapse: separate; 
+  border-spacing: 0;
+  margin-top: 10px; 
+  font-size: 0.85rem;
+  overflow: hidden;
+  border-radius: 8px;
+}
+th, td {
+  padding: 10px 12px; 
+  text-align: center;
+  border-bottom: 1px solid #e0e6ed;
+}
+th { 
+    background: #174ea6; 
+    color: #fff;
+    font-weight: 600;
+    text-transform: uppercase;
+    font-size: 0.8rem;
+}
+tr:last-child td {
+    border-bottom: none;
+}
+tr:nth-child(even) {
+    background-color: #fcfdff;
+}
+.status-ok { color: #0b8043; font-weight: 700; background-color: #e6f7ea; padding: 10px; border-radius: 8px; }
+.status-warn { color: #ea8600; font-weight: 700; background-color: #fff4e0; padding: 10px; border-radius: 8px; }
+.status-bad { color: #c5221f; font-weight: 700; background-color: #fce8e6; padding: 10px; border-radius: 8px; }
+#comment {
+    text-align: center;
+    margin-top: 10px;
+}
+</style>
+</head>
+
+<body>
+<div style="width: 100%; max-width: 600px;">
+    <h1>Hasta Akışı ve Kaynak Optimizasyonu - Mini Simülasyon</h1>
+</div>
+
+<div class="card">
+    <h2>Parametreler</h2>
+
+    <label>Simülasyon süresi (dakika):
+        <input id="duration" type="number" value="120" min="30" max="480">
+    </label>
+
+    <label>Ortalama hasta geliş hızı (hasta/dk):
+        <input id="arrivalRate" type="number" step="0.1" value="1.2" min="0.1">
+    </label>
+    
+    <label>Yatak / muayene odası sayısı (Kapasite):
+        <input id="beds" type="number" value="10" min="1" max="100">
+    </label>
+
+    <label>Ortalama tedavi süresi (dk/hasta) <span style="font-size: 0.75rem; color: #555;">(YENİ)</span>:
+        <input id="serviceDuration" type="number" step="1" value="5" min="1">
+    </label>
+
+    <label>Kritik kuyruk sınırı:
+        <input id="queueThreshold" type="number" value="30" min="5" max="200">
+    </label>
+
+    <button onclick="runSim()">Simülasyonu Çalıştır</button>
+</div>
+
+<div class="card">
+    <h2>Özet Sonuçlar</h2>
+    <div id="summary" class="summary">Henüz simülasyon çalıştırılmadı.</div>
+</div>
+
+<div class="card">
+    <h2>Zaman İçinde Kuyruk (Her 10 dakikada bir)</h2>
+    <div id="tableContainer">
+        <!-- Tablo buraya gelecek -->
+    </div>
+</div>
+
+<div class="card">
+    <h2>Yorum</h2>
+    <div id="comment">Sistemin performansı simülasyon sonuçlarına göre yorumlanacaktır.</div>
+</div>
+
+<script>
+/**
+ * Simülasyonu çalıştırır, sonuçları hesaplar ve arayüzü günceller.
+ */
+function runSim() {
+    // Input elemanlarını DOM'dan alıyoruz.
+    const durationInput = document.getElementById('duration');
+    const arrivalRateInput = document.getElementById('arrivalRate');
+    const bedsInput = document.getElementById('beds');
+    const serviceDurationInput = document.getElementById('serviceDuration'); // Tedavi Süresi
+    const queueThresholdInput = document.getElementById('queueThreshold');
+    
+    const summaryEl = document.getElementById('summary');
+    const tableContainerEl = document.getElementById('tableContainer');
+    const commentEl = document.getElementById('comment');
+
+    const duration = parseInt(durationInput.value);
+    const rate = parseFloat(arrivalRateInput.value);
+    const bedsNum = parseInt(bedsInput.value);
+    const serviceDuration = parseInt(serviceDurationInput.value);
+    const threshold = parseInt(queueThresholdInput.value);
+
+    // Giriş doğrulaması
+    if (isNaN(duration) || isNaN(rate) || isNaN(bedsNum) || isNaN(serviceDuration) || isNaN(threshold) || 
+        duration <= 0 || rate <= 0 || bedsNum <= 0 || serviceDuration <= 0) {
+        commentEl.innerHTML = `<p class="status-bad">Lütfen geçerli pozitif değerler girin.</p>`;
+        summaryEl.innerHTML = `<span class="badge">Hata: Geçersiz parametreler.</span>`;
+        tableContainerEl.innerHTML = "";
+        return;
+    }
+
+    // Dakikada Ortalama Hizmet Hızı (Ondalık)
+    const serviceRate = bedsNum / serviceDuration;
+    // Bir dakika içinde tedavi edilebilecek maksimum hasta sayısı (Tamsayı)
+    // Tamsayı modelinde kalmak için hizmet hızını yuvarlıyoruz.
+    const maxTreatedPerMinute = Math.max(1, Math.round(serviceRate)); 
+
+    let timeline = [];
+    let queue = 0; // Kuyruk tamsayı olarak tutulur (Hasta sayısı)
+    let maxQueue = 0;
+    let totalArr = 0;
+    let treatedTotal = 0;
+    let overload = 0;
+
+    // Simülasyon döngüsü
+    for (let t = 1; t <= duration; t++) {
+        // 1. Geliş: Poisson dağılımına yakın, ortalama hız etrafında +/- 1 (daha fazla rassallık)
+        let arrivals = Math.max(0, Math.round(rate + (Math.random() * 2 - 1)));
+        
+        totalArr += arrivals;
+        queue += arrivals; // Kuyruk yeni gelenlerle artar
+
+        // 2. Tedavi: Kuyruktaki hasta sayısının, anlık maksimum hizmet hızına göre tedavi edilmesi (Tamsayı)
+        // Ya kuyruktaki tüm hastalar ya da maksimum hizmet kapasitesi kadar tedavi edilebilir.
+        let actualTreated = Math.min(queue, maxTreatedPerMinute); 
+
+        // 3. Güncellemeler
+        treatedTotal += actualTreated; // Toplam tedavi edilenlere eklenir
+        queue -= actualTreated;       // Kuyruktan tedavi edilenler çıkarılır
+
+        // Kritik üstü yük (birikim) hesaplaması
+        if (queue > threshold) {
+            overload += (queue - threshold); // Kritik eşiğin üzerinde ne kadar fazla hasta birikti
+        }
+        
+        // Maksimum kuyruk takibi
+        if (queue > maxQueue) {
+            maxQueue = queue;
+        }
+
+        // timeline'a tamsayıları kaydedelim
+        timeline.push({ minute: t, queue: queue, arrivals: arrivals, treated: actualTreated });
+    }
+
+    // Özet sonuçları gönder
+    renderSummary({ 
+        duration, rate, bedsNum, serviceDuration, serviceRate, threshold, 
+        queue, maxQueue, totalArr, treatedTotal, overload 
+    });
+    renderTable(timeline);
+    renderComment(threshold, maxQueue, totalArr, treatedTotal, serviceRate, rate);
+}
+
+/**
+ * Özet sonuçları arayüze yazar.
+ */
+function renderSummary(s) {
+    const summaryEl = document.getElementById('summary');
+    summaryEl.innerHTML = "";
+    
+    // Yüzdesel tedavi başarısı
+    const successRate = s.totalArr > 0 ? ((s.treatedTotal / s.totalArr) * 100).toFixed(1) : '0.0';
+    
+    [
+        `Süre: ${s.duration} dk`,
+        `Geliş hızı: ${s.rate} hasta/dk`,
+        `Kapasite (Yatak/Oda): ${s.bedsNum}`,
+        `Tedavi Süresi: ${s.serviceDuration} dk/hasta`,
+        `Hizmet Hızı (Maksimum Kapasite): ${s.serviceRate.toFixed(2)} hasta/dk`,
+        `Toplam gelen: ${s.totalArr} hasta`,
+        `Tedavi edilen: ${s.treatedTotal} hasta`,
+        `Tedavi Başarısı: %${successRate}`,
+        `Son kuyruk: ${s.queue}`,
+        `Maksimum kuyruk: ${s.maxQueue}`,
+        `Kritik üstü birikim yükü: ${s.overload}`
+    ].forEach(t => {
+        let badge = document.createElement("span");
+        badge.className = "badge";
+        badge.textContent = t;
+        summaryEl.appendChild(badge);
+    });
+}
+
+/**
+ * Zaman çizelgesi tablosunu (her 10 dakikada bir) arayüze yazar.
+ */
+function renderTable(tl) {
+    const tableContainerEl = document.getElementById('tableContainer');
+    let html = `<table><thead><tr><th>Zaman Aralığı (dk)</th><th>Toplam Gelen Hasta</th><th>Toplam Tedavi Edilen</th><th>Kuyruk Boyu (Anlık)</th></tr></thead><tbody>`;
+    
+    const interval = 10; // 10 dakikalık aralık
+    const duration = tl.length;
+
+    for (let i = 0; i < duration; i += interval) {
+        let cumulativeArrivals = 0;
+        let cumulativeTreated = 0;
+        const startMinute = i + 1;
+        const endMinute = Math.min(i + interval, duration);
+        
+        // Mevcut aralıktaki verileri toplama (indeksler i'den endMinute - 1'e kadar)
+        for (let j = i; j < endMinute; j++) {
+            cumulativeArrivals += tl[j].arrivals;
+            cumulativeTreated += tl[j].treated;
+        }
+
+        // Kuyruk boyutu, aralığın sonundaki anlık değeri gösterir
+        const currentQueue = tl[endMinute - 1].queue; 
+        
+        // Sadece tam aralıkları veya son kalan aralığı gösteririz.
+        if (endMinute % interval === 0 || endMinute === duration) {
+            html += `<tr>
+                <td>${startMinute}-${endMinute}</td>
+                <td>${cumulativeArrivals}</td>
+                <td>${cumulativeTreated}</td>
+                <td>${currentQueue}</td>
+            </tr>`;
+        }
+    }
+
+    tableContainerEl.innerHTML = html;
+}
+
+/**
+ * Performans yorumunu arayüze yazar.
+ */
+function renderComment(threshold, maxQ, totalArr, treatedTotal, serviceRate, arrivalRate) {
+    const commentEl = document.getElementById('comment');
+    
+    let commentText = "";
+    let statusClass = "status-ok";
+    const treatmentRatio = totalArr > 0 ? treatedTotal / totalArr : 0;
+    
+    // Yük Faktörü (Utilization Factor): arrivalRate / serviceRate
+    const utilization = arrivalRate / serviceRate;
+
+    // Yük Faktörü yorumlamasını detaylandırıyoruz
+    if (utilization > 1.0) {
+        // Durum 1: Rho > 1 (Sonsuz Büyüme)
+        commentText = `ÇOK KRİTİK: Yük Faktörü (${utilization.toFixed(2)}) 1.0'dan BÜYÜK. Ortalama hasta geliş hızı (${arrivalRate} hasta/dk), maksimum hizmet hızından (${serviceRate.toFixed(2)} hasta/dk) yüksektir. Kuyruk sonsuza doğru büyüyecektir. Kapasite/Kaynak ACİLEN artırılmalıdır.`;
+        statusClass = "status-bad";
+    } else if (utilization === 1.0) {
+        // Durum 2: Rho = 1 (Kritik Eşik)
+        commentText = `KRİTİK UYARI: Yük Faktörü tam olarak 1.00. Sistem KRİTİK EŞİKTE çalışıyor. Rastgele dalgalanmalar nedeniyle kuyruk boyutu sürekli artma eğilimindedir ve teorik olarak sınırsız büyüyebilir. Kaynaklar yakından izlenmeli.`;
+        statusClass = "status-bad";
+    } else if (maxQ > threshold * 1.5) {
+        commentText = `ÇOK KRİTİK: Maksimum kuyruk (${maxQ}), kritik eşiğin (${threshold}) çok üzerinde. Kapasitenin acilen artırılması gerekiyor.`;
+        statusClass = "status-bad";
+    } else if (maxQ > threshold) {
+        commentText = `KRİTİK: Maksimum kuyruk (${maxQ}) kritik eşiği (${threshold}) aştı. Sistem aşırı yük altında çalıştı. Yük Faktörü: ${utilization.toFixed(2)}.`;
+        statusClass = "status-bad";
+    } else if (maxQ > threshold * 0.7 || utilization > 0.8) {
+        commentText = `UYARI: Maksimum kuyruk (${maxQ}) kritik seviyeye (${threshold}) yaklaştı veya Yük Faktörü (${utilization.toFixed(2)}) %80'in üzerinde. Hızdaki küçük bir artış bile sistemi zora sokabilir.`;
+        statusClass = "status-warn";
+    } else if (treatmentRatio < 0.95 && totalArr > 0) {
+        commentText = `DENGEDE (Ancak Dikkat): Maksimum kuyruk düşük olmasına rağmen, gelen hastaların tamamı tedavi edilemedi. Kapasite (kaynaklar) yeterli olmayabilir. Yük Faktörü: ${utilization.toFixed(2)}.`;
+        statusClass = "status-warn";
+    } else {
+        commentText = `MÜKEMMEL: Sistem dengede. Maksimum kuyruk (${maxQ}) kritik eşiğin çok altında. Yük Faktörü: ${utilization.toFixed(2)}. Kapasite etkili bir şekilde yönetilebilir.`;
+        statusClass = "status-ok";
+    }
+
+    commentEl.innerHTML = `<p class="${statusClass}">${commentText}</p>`;
+}
+
+// Simülasyonu sayfa yüklendiğinde bir kere çalıştır
+window.onload = runSim;
+</script>
+
+</body>
+</html>
